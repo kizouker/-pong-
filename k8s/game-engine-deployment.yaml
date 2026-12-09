@@ -24,6 +24,13 @@ spec:
               value: http://scoreboard-service:8082
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: "kafka:9092"
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
           readinessProbe:
             httpGet:
               path: /actuator/health
