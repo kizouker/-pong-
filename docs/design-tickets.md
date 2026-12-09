@@ -13,12 +13,12 @@ En designticket per kravticket (`PONG-T-01`..`PONG-T-11` i [`openspec/tickets.md
   - *Integration test:* WebSocket-handskakning genom `api-gateway` till `game-engine-service` (`/ws/game/{matchId}`).
 
 ### `DESIGN-02` — Optional Gateway Shared-Secret Filter
-- **Links to:** `PONG-T-02` (`PONG-REQ-012`) · `KIRO-02` (`12.1`, `12.2`) · `PONG-NFR-007`
+- **Links to:** `PONG-T-02` (`PONG-REQ-012`) · `KIRO-02` (`12.1–12.3`) · `PONG-NFR-007`
 - **Modules (existing/verify):** `api-gateway/src/main/java/com/pong/gateway/filter/GatewayAuthFilter.java`
-- **Why:** Möjliggör enkel aktivering av åtkomstskydd (`GATEWAY_AUTH_ENABLED=true`) utan att störa zero-login-demon när den är avstängd.
+- **Why:** Möjliggör enkel aktivering av åtkomstskydd (`GATEWAY_AUTH_ENABLED=true`) med `Authorization: Bearer <secret>` eller `?token=<secret>`, undantag för `OPTIONS`, `/actuator/**` och `GET /api/v1/scoreboard/**`, blockering (`401`) av `/j/**`, `/play/**`, `/ws/game/**`, `/api/v1/matches/**` och `/api/v1/players/**` samt vidarebefordran av `X-Player-Id`/`?playerId=` som `X-Authenticated-Player-Id`.
 - **Required tests:**
-  - *Unit test:* `GatewayAuthFilterTest` för `enabled=false` (släpper igenom), `enabled=true` utan header (`401`), och `enabled=true` med korrekt secret (`200`).
-  - *API test:* Kontroll att `/actuator/health` förblir nåbar för Kubernetes probes.
+  - *Unit test:* `GatewayAuthFilterTest` för `enabled=false` (släpper igenom), `enabled=true` utan giltigt `Bearer`/`?token=` på `/api/v1/matches/**`, `/j/**`, `/ws/game/**` (`401`), `enabled=true` med korrekt `Authorization: Bearer <secret>` eller `?token=<secret>` (`200`) samt att `X-Player-Id`/`?playerId=` vidarebefordras som `X-Authenticated-Player-Id`.
+  - *API test:* Kontroll att `OPTIONS`, `/actuator/health` och `GET /api/v1/scoreboard/rankings` förblir nåbara utan hemlighet när auth är aktiverat.
 
 ### `DESIGN-03` — Match Creation, Listing & Status API
 - **Links to:** `PONG-T-03` (`PONG-REQ-001`, `PONG-REQ-003`) · `KIRO-03` (`1.1–1.3`, `3.1–3.2`) · `PONG-NFR-004`
@@ -31,10 +31,10 @@ En designticket per kravticket (`PONG-T-01`..`PONG-T-11` i [`openspec/tickets.md
 ### `DESIGN-04` — Zero-Login Smart Invite & Mobile Gyro PWA
 - **Links to:** `PONG-T-04` (`PONG-REQ-002`) · `KIRO-04` (`2.1–2.3`) · `PONG-NFR-005`
 - **Modules (existing/verify):** `InviteController.java`, `game-engine-service/src/main/resources/static/play.html`
-- **Why:** Ger 1-klicksstart på mobil via `/j` och `/j/{matchId}` med gäst-ID i `localStorage`, iOS gyro-permission-knapp och touch/knapp-fallback.
+- **Why:** Ger 1-klicksstart på mobil via `/j` och `/j/{matchId}` med gäst-ID i `localStorage`, iOS gyro-permission-knapp (`TILT`) och touch-drag-fallback (`SET_X`; `play.html` har inga UI-riktningsknappar).
 - **Required tests:**
   - *API test:* `GET /j`, `GET /j/abc123`, `GET /play`, `GET /play/abc123` returnerar HTTP `200` och `play.html`.
-  - *Integration / E2E check:* Manuell eller Playwright-verifiering i mobilvy att gäst-ID skapas och att touch/knapp fungerar utan `DeviceOrientationEvent`.
+  - *Integration / E2E check:* Manuell eller Playwright-verifiering i mobilvy att gäst-ID skapas och att touch-drag (`SET_X`) fungerar utan `DeviceOrientationEvent`.
 
 ### `DESIGN-05` — WebSocket Pairing (`BOTTOM`/`TOP`) & Match Start
 - **Links to:** `PONG-T-05` (`PONG-REQ-004`) · `KIRO-05` (`4.1–4.4`) · `PONG-NFR-003`
@@ -49,7 +49,7 @@ En designticket per kravticket (`PONG-T-01`..`PONG-T-11` i [`openspec/tickets.md
 - **Modules (existing/refine):** `PongPhysicsTuning.java` (`// INTERVIEWEE_OWNERSHIP_TODO`), `GameRoom.java` (`handleInput`), `ClientInputMessage.java`
 - **Why:** Håller all gyro- och spinnmatematik isolerad i `PongPhysicsTuning` och speglar input för `TOP`-spelaren så vänster/höger stämmer på bådas telefoner.
 - **Required tests:**
-  - *Unit test:* `PongPhysicsTuningTest` (deadzone `±0.05`, clamping `[-1, 1]`, symmetri, spinn) + `GameRoomInputTest` (spegling av `TILT`/`SET_X`/`MOVE_LEFT` för `TOP`, clamping inom `[0.12, 0.88]`).
+  - *Unit test:* `PongPhysicsTuningTest` (strikt deadzone `(-0.05, +0.05)` / `Math.abs(tilt) < 0.05`, clamping `[-1, 1]`, symmetri, spinn) + `GameRoomInputTest` (spegling av `TILT`/`SET_X`/`MOVE_LEFT` för `TOP`, clamping inom `[0.12, 0.88]`).
 
 ### `DESIGN-07` — 60 Hz Server Physics, Spin, Scoring & `GAME_OVER`
 - **Links to:** `PONG-T-07` (`PONG-REQ-006`) · `KIRO-07` (`6.1–6.5`) · `PONG-NFR-002`

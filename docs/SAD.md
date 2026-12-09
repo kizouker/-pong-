@@ -130,21 +130,17 @@ sequenceDiagram
 
     P1->>GW: GET /j (öppna PWA)
     GW->>GE: Forward /j -> play.html
-    P1->>GW: POST /api/v1/matches {playerId, winningScore: 7}
-    GW->>GE: Skapa GameRoom (WAITING)
-    GE-->>P1: 201 {matchId, websocketPath}
-
-    P1->>GW: WSS /ws/game/{matchId}
-    GW->>GE: Upgrade WebSocket (BOTTOM)
-    GE-->>P1: WAITING
+    P1->>GW: WSS /ws/game?playerId=...
+    GW->>GE: Upgrade WebSocket -> MatchmakingService.findOrCreateOpenRoom()
+    GE-->>P1: WAITING (matchId, side=BOTTOM)
 
     P2->>GW: GET /j/{matchId} -> play.html
-    P2->>GW: WSS /ws/game/{matchId}
+    P2->>GW: WSS /ws/game/{matchId}?playerId=...
     GW->>GE: Upgrade WebSocket (TOP)
     GE-->>P1: MATCH_START (side=BOTTOM)
     GE-->>P2: MATCH_START (side=TOP)
 
-    loop 60 Hz (var 16 ms)
+    loop ~62.5 Hz väggklocka (periodMs = 16 ms, dt = 1/60)
         P1->>GE: ClientInputMessage (TILT / SET_X)
         P2->>GE: ClientInputMessage (TILT / SET_X)
         GE-->>P1: GameStateMessage (STATE_UPDATE / GOAL)
@@ -168,6 +164,8 @@ sequenceDiagram
     SB-->>P1: 200 LeaderboardResponse
 ```
 
+> **Notering om inbjudningsflödet:** `play.html` på `/j` anropar **inte** `POST /api/v1/matches`, utan ansluter direkt via `WSS /ws/game?playerId=...` (där `PongWebSocketHandler` anropar `MatchmakingService.findOrCreateOpenRoom()`). På `/j/{matchId}` ansluter klienten till `WSS /ws/game/{matchId}?playerId=...`. REST-endpointen `POST /api/v1/matches` är en valfri programmatisk API-väg för externa klienter, och delningsknappen (`shareBtn`) i `play.html` kopierar i nuläget `window.location.href`.
+
 ---
 
 ## 7. Data View
@@ -189,19 +187,17 @@ erDiagram
     MATCH_RESULT_ENTITY {
         bigint id PK
         string matchId UK
-        string player1Id FK
-        string player2Id FK
+        string player1Id
+        string player2Id
         int player1Score
         int player2Score
         string winnerId
         int durationSeconds
         timestamp finishedAt
     }
-
-    PLAYER_ENTITY ||--o{ MATCH_RESULT_ENTITY : "plays as player1"
-    PLAYER_ENTITY ||--o{ MATCH_RESULT_ENTITY : "plays as player2"
 ```
 
+- **Logiska spelarreferenser (inga DB-foreign-keys):** `MATCH_RESULT_ENTITY.player1Id`, `player2Id` och `winnerId` är vanliga `String`-`@Column`-identifierare som logiskt refererar till `PLAYER_ENTITY.playerId` — det finns inga JPA `@ManyToOne`-relationer eller databasnivå-foreign-key-constraints mellan tabellerna.
 - **Aktivt spelrumsdata (`GameRoom`)** lagras enbart i arbetsminnet (RAM) i `game-engine-service` under matchens livstid för att undvika nätverks-/disklatens i 60 Hz-loopen.
 
 ---
@@ -241,8 +237,8 @@ flowchart TB
 
 ## 9. Cross-Cutting Concepts
 
-- **Felhantering (*Structured Error Handling*):** `scoreboard-service` mappar domänfel (t.ex. `PlayerNotFoundException` → `404`, ogiltig `winnerId` → `400`) till enhetlig `ErrorResponse` via `GlobalExceptionMapper`.
-- **Trådmodell (*Concurrency*):** Varje `GameRoom` har en egen daemon `ScheduledExecutorService` med synkroniserade tillståndsövergångar (`synchronized` på `joinPlayer`, `handleInput`, `tick`, `handleDisconnect`) och `AtomicBoolean resultReported` för exakt-en-gångs-rapportering. `JavaEvolutionShowcase` demonstrerar även Java 21/25 *Virtual Threads*.
+- **Felhantering (*Structured Error Handling*):** I `scoreboard-service` hanterar `GlobalExceptionMapper` `RuntimeException` (`PlayerNotFoundException` → `404`, `IllegalArgumentException` → `400`, övriga → `500`) med enhetlig `ErrorResponse`. Bean Validation-fel (`ConstraintViolationException`) använder Quarkus standardfelformat, och dubblett av `username` vid upsert träffar databasens `UNIQUE`-constraint (→ `500`).
+- **Trådmodell (*Concurrency*):** Varje `GameRoom` använder i nuläget en egen plattforms-daemon `ScheduledExecutorService` med synkroniserade tillståndsövergångar (`synchronized` på `joinPlayer`, `handleInput`, `tick`, `handleDisconnect`) och `AtomicBoolean resultReported` för exakt-en-gångs-rapportering. `ScoreboardClient` använder `CompletableFuture.runAsync` (`ForkJoinPool.commonPool()`). Java 21/25 *Virtual Threads* demonstreras separat i `JavaEvolutionShowcase` men används ännu inte i `GameRoom` eller `ScoreboardClient`.
 - **Hälsokontroller (*Health Probes*):** Spring Boot Actuator (`/actuator/health`) på Gateway och Game Engine; MicroProfile Health (`/q/health/ready`, `/q/health/live`) på Quarkus Scoreboard.
 - **Normaliserat koordinatsystem:** Alla positioner (`0.0..1.0`) är skärmoberoende; klienten (`play.html`) skalar till mobilens Canvas-upplösning och speglar vyn för `TOP`-spelaren.
 
@@ -253,9 +249,9 @@ flowchart TB
 | ADR | Beslut | Bortvalda alternativ & varför |
 | --- | --- | --- |
 | **ADR-01** | **Hybrid Polyglot JVM** (Spring Cloud Gateway + Spring Boot + Quarkus) | *Bortvalt:* Ren JHipster eller enbart Spring Boot. *Varför:* Hybridlösningen visar både reaktiv Netty-gateway, mogen WebSocket-hantering och Quarkus snabba uppstart/kontrakt-först-REST utan att duplicera samma ramverk överallt. |
-| **ADR-02** | **Apache Kafka 3.9 (KRaft) + REST-fallback** | *Bortvalt:* Enbart RabbitMQ (gamla prototypen) eller enbart synkron REST. *Varför:* Kafka i KRaft-läge ger en enkel 1-pods händelsebuss utan Zookeeper, samtidigt som REST-fallback garanterar att live-demon aldrig tappar matchresultat om brokern är nere. |
+| **ADR-02** | **Apache Kafka 3.9 (KRaft) + REST-fallback** | *Bortvalt:* Enbart RabbitMQ (gamla prototypen) eller enbart synkron REST. *Varför:* Kafka i KRaft-läge ger en enkel 1-pods händelsebuss utan Zookeeper, samtidigt som REST-fallback garanterar att live-demon aldrig tappar matchresultat om brokern är nere. *Känd risk:* Samtidig ankomst via Kafka och REST-fallback kan ge en check-then-insert-race i `ScoreboardService.recordMatchResult` (mitigering i produktion: fånga `ConstraintViolationException` på unik `matchId` eller använd DB `ON CONFLICT DO NOTHING`). |
 | **ADR-03** | **Auktoritativ 60 Hz serverfysik i RAM (`replicas: 1`)** | *Bortvalt:* Klientstyrd fysik (P2P/WebRTC) eller Redis-delning från dag 1. *Varför:* Servern eliminerar fusk och skärmskillnader; RAM-tillstånd ger minimal latens i Fas 1–2. Horisontell skalning kräver sticky sessions på `matchId` eller Redis i Fas 3. |
-| **ADR-04** | **Zero-login med gäst-ID i `localStorage` + Tailscale Funnel** | *Bortvalt:* OAuth2/Keycloak-inloggning och port-forwarding i router. *Varför:* En intervjudemo eller snabb match med en vän faller om spelaren måste registrera konto; Tailscale Funnel ger automatisk HTTPS/WSS som iOS Safari kräver för gyroskopet. |
+| **ADR-04** | **Zero-login med gäst-ID i `localStorage` + Tailscale Funnel** | *Bortvalt:* OAuth2/Keycloak-inloggning och port-forwarding i router. *Varför:* En intervjudemo eller snabb match med en vän faller om spelaren måste registrera konto; Tailscale Funnel ger automatisk HTTPS/WSS som iOS Safari kräver för gyroskopet. *Känd risk:* När gateway-auth är avstängd kan klienter spoofa godtyckligt `playerId` via `?playerId=` eller `X-Player-Id`; i produktion bör detta mitigeras med server-signerade gästtokens (t.ex. HMAC/JWT). |
 | **ADR-05** | **Kontrakt-först OpenAPI 3.0.3 i `shared/openapi/`** | *Bortvalt:* Code-first utan delat schema. *Varför:* Kontraktet blir gemensam sanning för både dokumentation, kodgenerering och API-tester. |
 
 ---
@@ -267,7 +263,10 @@ flowchart TB
 | **In-memory `GameRoom` (`replicas: 1`)** | En pod-omstart avbryter aktiva matcher; kan inte skalas horisontellt utan ändring. | Accepterat i Fas 1–2 (`Assumption`). Inför sticky sessions på `matchId` i Ingress/Gateway eller Redis-tillstånd i Fas 3. |
 | **Ephemeral databas i Scoreboard (`Assumption`)** | Topplista och spelarhistorik försvinner vid omstart om in-memory DB används. | Byt till extern PostgreSQL + `PersistentVolumeClaim` i Kubernetes inför produktionsdrift. |
 | **Ingen Dead Letter Queue (DLQ) i Kafka-konsumenten** | Ogiltigt JSON-meddelande loggas men sparas inte för omkörning (`MatchCompletedConsumer`). | Lägg till SmallRye Kafka DLQ-strategi (`dead-letter-queue`) i Fas 3. |
-| **iOS Safari gyro-behörighet** | Utan HTTPS eller användarklick blockeras `DeviceOrientationEvent`. | Alltid exponera via HTTPS (Tailscale Funnel) och behåll touch/knapp-fallback (`SET_X`, `MOVE_LEFT`/`MOVE_RIGHT`). |
+| **Obegränsad `MatchmakingService.rooms`-map & trådpoolsläckage** | `rooms` rensas aldrig och rum skapade via `POST /api/v1/matches` utan anslutna spelare behåller sin allokerade `ScheduledExecutorService`. | Inför TTL-eviction av `FINISHED`/oanvända rum och lat uppstart (eller delad scheduler) av `ScheduledExecutorService`. |
+| **`synchronized`-lås under blockerande WebSocket `sendMessage` i `GameRoom.tick()`** | En långsam/hängande klient kan blockera rummets monitorlås och frysa fysik och input för motståndaren. | Flytta nätverksskrivning utanför monitorlåset med asynkron sändkö och send-timeout. |
+| **Väggklockstakt `periodMs = 16 ms` (~62.5 Hz) vs fysiksteg `dt = 1/60`** | Heltalsperioden `16 ms` ger ~62.5 Hz (~312 frames på 5 s), ~4% snabbare än nominella 60 Hz. | Byt till nanosekundsperiod (`16_666_667 ns`) eller mätt delta-tid (`dt`) per tick. |
+| **iOS Safari gyro-behörighet** | Utan HTTPS eller användarklick blockeras `DeviceOrientationEvent`. | Alltid exponera via HTTPS (Tailscale Funnel) och behåll touch-drag-fallback (`SET_X` i `play.html`; backend stödjer även `MOVE_LEFT`/`MOVE_RIGHT`/`STOP`). |
 | **Öppna NFR-frågor** | Max samtidiga matcher, p95-latens, SLA, budget och GDPR-retention saknar kundsiffror. | Beslutas av Rickard/PM i [`docs/non-functional-requirements.md`](./non-functional-requirements.md) före produktionssättning. |
 
 ---
@@ -281,7 +280,7 @@ flowchart TB
 - **Tailscale CLI** med Funnel aktiverat på tailnet (för publik `https://<nod>.ts.net`)
 
 ### Återanvändning & GitHub-mallar (rekommendation före ny kod)
-- **OpenAPI Generator** (`openapi-generator-maven-plugin`) används redan för kontrakt-först-modeller i `scoreboard-service`.
+- **OpenAPI Generator** (`openapi-generator-maven-plugin`) används redan för kontrakt-först-kodgenerering i **både** `game-engine-service` (Spring) och `scoreboard-service` (JAX-RS/Quarkus).
 - **GitHub Actions CI (rekommenderat nästa steg):** Lägg till `.github/workflows/ci.yml` som kör `mvn test` på `api-gateway`, `game-engine-service` och `scoreboard-service` samt validerar `shared/openapi/*.yaml` (t.ex. med Spectral eller Redocly).
 - **Återanvändbara GitHub-mallar:** Lägg vid behov till `.github/ISSUE_TEMPLATE/` (krav- & designtickets) och `.github/PULL_REQUEST_TEMPLATE.md` med checklista mot `openspec/specs/` och `docs/SAD.md`.
 
