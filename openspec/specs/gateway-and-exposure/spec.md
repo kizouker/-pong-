@@ -20,12 +20,20 @@ The system SHALL route `/api/v1/scoreboard/**` and `/api/v1/players/**` to `scor
 - **THEN** the gateway upgrades the connection and proxies full-duplex WebSocket frames to `game-engine-service` (`8081`)
 
 ### Requirement: PONG-REQ-012 Optional gateway shared-secret filter
-The system SHALL support toggling an authentication filter (`gateway.auth.enabled`, default `false`) that checks a configured shared secret when enabled while leaving health/demo flows configurable. (Story: `PONG-US-007`)
+The system SHALL support toggling `GatewayAuthFilter` (`gateway.auth.enabled` / `GATEWAY_AUTH_ENABLED`, default `false`). When enabled, the filter SHALL accept the configured shared secret via `Authorization: Bearer <secret>` or query parameter `?token=<secret>`, bypass `OPTIONS`, `/actuator/**` and `GET /api/v1/scoreboard/**`, block `/j/**`, `/play/**`, `/ws/game/**`, `/api/v1/matches/**`, `/api/v1/players/**` (and non-`GET` scoreboard writes) with HTTP `401` if the secret is missing or invalid, and forward `X-Player-Id` or `?playerId=` downstream as `X-Authenticated-Player-Id`. (Story: `PONG-US-007`)
 
 #### Scenario: Auth disabled for zero-login demo
 - **WHEN** `GATEWAY_AUTH_ENABLED` is `false`
-- **THEN** requests to `/j/**`, `/api/v1/**` and `/ws/game/**` pass through without requiring an auth header
+- **THEN** requests to `/j/**`, `/play/**`, `/api/v1/**` and `/ws/game/**` pass through without requiring an auth header or token
 
-#### Scenario: Auth enabled blocks missing secret
-- **WHEN** `GATEWAY_AUTH_ENABLED` is `true` and a protected API request lacks the configured shared secret
+#### Scenario: Auth enabled bypasses health and public scoreboard reads
+- **WHEN** `GATEWAY_AUTH_ENABLED` is `true` and a client sends `OPTIONS`, `/actuator/**` or `GET /api/v1/scoreboard/**` without credentials
+- **THEN** the gateway allows the request through without HTTP `401`
+
+#### Scenario: Auth enabled blocks missing or invalid secret
+- **WHEN** `GATEWAY_AUTH_ENABLED` is `true` and a request to `/j/**`, `/play/**`, `/ws/game/**`, `/api/v1/matches/**` or `/api/v1/players/**` lacks a valid `Authorization: Bearer <secret>` header or `?token=<secret>` query parameter
 - **THEN** the gateway rejects the request with HTTP `401`
+
+#### Scenario: Auth enabled forwards player identity header
+- **WHEN** `GATEWAY_AUTH_ENABLED` is `true` and an authenticated request includes header `X-Player-Id` or query parameter `?playerId=`
+- **THEN** the gateway forwards that value downstream in header `X-Authenticated-Player-Id`

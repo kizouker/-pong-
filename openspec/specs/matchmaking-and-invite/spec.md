@@ -10,15 +10,15 @@ Låter spelare skapa, hitta och gå med i en Pong-match via REST-API eller en en
 ## Requirements
 
 ### Requirement: PONG-REQ-001 Create and list match rooms
-The system SHALL allow creating a new match room with a `playerId` and a configurable `winningScore` (1–21, default 7) and listing active and waiting matches. (Story: `PONG-US-001`)
+The system SHALL allow creating a new match room with a `playerId` and a configurable `winningScore` (1–21, default 7) and listing all match rooms currently held in memory (including `WAITING`, `ACTIVE` and `FINISHED`). Note that REST `MatchSummary` exposes scores as `leftScore`/`rightScore` (corresponding to `bottomScore`/`topScore` in WebSocket `GameStateMessage`). (Story: `PONG-US-001`)
 
 #### Scenario: Create a match with default winning score
 - **WHEN** a client sends `POST /api/v1/matches` with `{"playerId": "guest-1"}`
-- **THEN** the system returns HTTP `201` with a `MatchSummary` containing a unique `matchId`, `status: "WAITING"`, `winningScore: 7` and `websocketPath: "/ws/game/{matchId}"`
+- **THEN** the system returns HTTP `201` with a `MatchSummary` containing a unique `matchId`, `status: "WAITING"`, `player1Id: null` (populated when the first player connects over WebSocket), `winningScore: 7`, `leftScore: 0`, `rightScore: 0` and `websocketPath: "/ws/game/{matchId}"`
 
-#### Scenario: List active and waiting matches
+#### Scenario: List current match rooms
 - **WHEN** a client sends `GET /api/v1/matches`
-- **THEN** the system returns HTTP `200` with a JSON array of `MatchSummary` objects for current rooms
+- **THEN** the system returns HTTP `200` with a JSON array of `MatchSummary` objects for all rooms currently in memory (including `WAITING`, `ACTIVE` and `FINISHED`)
 
 ### Requirement: PONG-REQ-002 Zero-login smart invite and quick play
 The system SHALL serve the mobile gyro PWA page directly at `/j/{matchId}`, `/play/{matchId}`, `/j` and `/play` without requiring user login, generating a guest identifier in the browser when none exists. (Story: `PONG-US-002`)
@@ -32,7 +32,7 @@ The system SHALL serve the mobile gyro PWA page directly at `/j/{matchId}`, `/pl
 - **THEN** the system serves `play.html` and pairs the player with a waiting match or creates a new waiting match
 
 ### Requirement: PONG-REQ-003 Inspect match status
-The system SHALL return the current status, players, scores and winner of a specific match room by `matchId`. (Story: `PONG-US-001`)
+The system SHALL return the current status, players, scores (`leftScore`/`rightScore` in REST `MatchSummary`, mapped from `bottomScore`/`topScore` in WebSocket `GameStateMessage`) and winner of a specific match room by `matchId`. (Story: `PONG-US-001`)
 
 #### Scenario: Fetch existing match
 - **WHEN** a client sends `GET /api/v1/matches/{matchId}` for an existing room

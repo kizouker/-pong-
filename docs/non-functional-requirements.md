@@ -59,16 +59,16 @@ Feature: Idempotent match result persistence
 - **Measure (Planguage):**
   - **Scale:** Simuleringsfrekvens i Hz (ticks per sekund) i aktivt `Match`-rum.
   - **Meter:** Mätning av tidsintervall mellan utskickade `STATE_UPDATE`-meddelanden över WebSocket.
-  - **Must:** `60 Hz` (målintervall ~16 ms per tick, konfigurerat via `tickRateHz`).
-  - **Goal:** Stabil `60 Hz` utan påtagligt ryck vid normal demolast.
+  - **Must:** Konfigurerat mål `60 Hz` (`dt = 1/60` per fysiksteg); nuvarande schemaläggare använder heltalsperiod `periodMs = 16 ms`, vilket ger ~`62.5 Hz` väggklockstakt (~`312` frames på 5 s).
+  - **Goal:** Stabil realtidsuppdatering (`60–62.5 Hz`) utan påtagligt ryck vid normal demolast.
   - **Source:** Systemkrav (`README.md`, `docs/SAD-Kubernetes.md` §3.2, `GameRoom.java`).
 
 ```gherkin
 Feature: 60 Hz real-time simulation
-  Scenario: Active match broadcasts state updates at 60 Hz
+  Scenario: Active match broadcasts state updates at ~62.5 Hz wall-clock (16 ms period, dt = 1/60)
     Given two players are connected to an ACTIVE Match through api-gateway
     When the match runs for 5 seconds under normal local or cluster load
-    Then game-engine-service emits approximately 300 STATE_UPDATE frames (~60 per second)
+    Then game-engine-service emits approximately 312 STATE_UPDATE frames (~62.5 per second with periodMs = 16 ms and dt = 1/60)
 ```
 
 ---
@@ -120,7 +120,7 @@ Feature: OpenAPI contract and CORS compatibility
 - **Measure (Planguage):**
   - **Scale:** Antal obligatoriska inloggningssteg före spelstart; antal alternativa styrsätt om gyroskop nekas/saknas.
   - **Meter:** Manuell och automatiserad genomgång av `/j/{matchId}` på iOS Safari, Android Chrome och desktop-webbläsare.
-  - **Must:** `0` inloggningssteg; minst `1` fungerande fallback (`touch`/`SET_X` eller knappar `MOVE_LEFT`/`MOVE_RIGHT`) när gyro inte är tillgängligt.
+  - **Must:** `0` inloggningssteg; `play.html` tillhandahåller touch-drag-fallback (`SET_X`) när gyro inte är tillgängligt (backend-protokollet stödjer även knappkommandon `MOVE_LEFT`/`MOVE_RIGHT`/`STOP`).
   - **Goal:** Spelbar match inom ett tryck (**Play Now**) på mobil och desktop.
   - **Source:** `README.md`, `vision.md`.
 
@@ -128,7 +128,7 @@ Feature: OpenAPI contract and CORS compatibility
 Feature: Zero-login mobile play with input fallback
   Scenario: Player without gyroscope support joins via invite link
     Given a Player opens /j/{matchId} on a browser without DeviceOrientationEvent
-    When the match becomes ACTIVE and the player uses touch drag or left/right controls
+    When the match becomes ACTIVE and the player drags across the canvas (SET_X)
     Then the player's paddle moves across the arena without any login prompt
 ```
 
@@ -159,18 +159,19 @@ Feature: Event broker resilience
 - **Quality area:** Security
 - **Touches:** `@PONG-REQ-002`, `@PONG-REQ-012`
 - **Measure (Planguage):**
-  - **Scale:** TLS-kryptering för extern trafik (`HTTPS`/`WSS`) samt avvisning av obehöriga anrop när `GATEWAY_AUTH_ENABLED=true`.
+  - **Scale:** TLS-kryptering för extern trafik (`HTTPS`/`WSS`) samt åtkomstkontroll i `GatewayAuthFilter` när `GATEWAY_AUTH_ENABLED=true`.
   - **Meter:** Kontroll av Tailscale Funnel-slutpunkt (`https://` / `wss://`) samt API-test mot `GatewayAuthFilter`.
-  - **Must:** All extern mobiltrafik går över `HTTPS`/`WSS` (krävs även av mobilers gyroskop-API); `HTTP 401` när auth är aktiverat och delad hemlighet saknas.
+  - **Must:** All extern mobiltrafik går över `HTTPS`/`WSS` (krävs även av mobilers gyroskop-API). När `GATEWAY_AUTH_ENABLED=true` accepteras `Authorization: Bearer <secret>` eller `?token=<secret>`, `OPTIONS`, `/actuator/**` och `GET /api/v1/scoreboard/**` släpps igenom, medan `/j/**`, `/play/**`, `/ws/game/**`, `/api/v1/matches/**` och `/api/v1/players/**` utan giltig hemlighet avvisas med `HTTP 401`, och `X-Player-Id`/`?playerId=` vidarebefordras som `X-Authenticated-Player-Id`.
   - **Goal:** Inga interna tjänsteportar (`8081`, `8082`, `9092`) exponeras direkt mot internet.
   - **Source:** `docs/SAD-Kubernetes.md` §1, `GatewayAuthFilter.java`.
 
 ```gherkin
 Feature: Edge TLS and optional API protection
-  Scenario: Unauthorized request is blocked when gateway auth is enabled
+  Scenario: Unauthorized request is blocked while health and public scoreboard reads remain exempt
     Given api-gateway is started with GATEWAY_AUTH_ENABLED=true
-    When a client calls a protected endpoint without the configured shared secret
+    When a client calls /api/v1/matches or /j/{matchId} without Authorization Bearer or ?token=
     Then api-gateway responds with HTTP 401 Unauthorized
+    And GET /api/v1/scoreboard/rankings and /actuator/health still succeed without credentials
 ```
 
 ---

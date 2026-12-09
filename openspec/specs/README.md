@@ -3,11 +3,11 @@
 **Mode:** Mode B (existing requirements broken down from `README.md`, `Microservices.puml`, `shared/openapi/game-engine-api.yaml`, `shared/openapi/scoreboard-api.yaml`, `docs/SAD-Kubernetes.md` och `vision.md`)  
 **Product Prefix:** `PONG`
 
-Multiplayer Vertical Gyro Pong är ett realtidsspel för två spelare på mobil (eller webbläsare) där man styr sin paddel genom att luta telefonen eller använda touch/knappar. Systemet riktar sig till spelare som vill starta en match direkt via en länk utan inloggning, samt till utvecklare/intervjuare som vill inspektera en polyglot Java 25-mikrotjänstarkitektur.
+Multiplayer Vertical Gyro Pong är ett realtidsspel för två spelare på mobil (eller webbläsare) där `play.html` låter spelaren styra sin paddel med gyroskop (`TILT`) eller touch-drag (`SET_X`), medan backend-protokollet i `GameRoom` även stödjer knappstyrning (`MOVE_LEFT`, `MOVE_RIGHT`, `STOP`) och `PING`. Systemet riktar sig till spelare som vill starta en match direkt via en länk utan inloggning, samt till utvecklare/intervjuare som vill inspektera en polyglot Java 25-mikrotjänstarkitektur.
 
 ## Core model
 - **Player**: En deltagare identifierad av ett `playerId` (automatiskt gäst-ID eller registrerat `username`), med `displayName`, `wins`, `losses` och `eloRating`.
-- **Match**: Ett spelrum identifierat av ett unikt `matchId` med status (`WAITING`, `ACTIVE`, `FINISHED`), två spelare (`BOTTOM` och `TOP`), poängställning och målpoäng (`winningScore`, 1–21, standard 7).
+- **Match**: Ett spelrum identifierat av ett unikt `matchId` med status (`WAITING`, `ACTIVE`, `FINISHED`), två spelare (`BOTTOM` och `TOP`), poängställning och målpoäng (`winningScore`, 1–21, standard 7). Observera namngivningen: REST `MatchSummary` använder `leftScore`/`rightScore`, medan WebSocket `GameStateMessage` använder `bottomScore`/`topScore`.
 - **GameState**: En ögonblicksbild av pågående match med bollposition/hastighet (`ballX`, `ballY`, `ballVx`, `ballVy`), båda paddlarnas X-positioner, poäng och eventuell vinnare i normaliserade koordinater (`0.0..1.0`).
 - **PlayerInput**: En styrkommando-händelse från en spelare (`TILT`, `MOVE_LEFT`, `MOVE_RIGHT`, `STOP`, `SET_X` eller `PING`).
 - **MatchResult**: Ett slutfört matchresultat (`matchId`, båda spelarnas ID och poäng, `winnerId`, `durationSeconds`, `finishedAt`) som sparas idempotent och uppdaterar topplistan.
@@ -32,11 +32,11 @@ Följande krav behövs för den minsta körbara end-to-end-versionen (enligt `vi
 ## Open questions
 - **Behöver input från kund/PM (icke-funktionella krav)**: Exakta mål för p95-latens, antal samtidiga matcher, tillgänglighet (SLA) och budget saknas i underlaget — hanteras i `docs/non-functional-requirements.md`.
 - **Matchmaking-kö vs. direktlänk**: `Microservices.puml` beskriver `joinQueue()` medan `game-engine-api.yaml` exponerar `POST /api/v1/matches` och `InviteController` exponerar `/j` (auto-matchmaking) och `/j/{matchId}`. Behövs ett explicit REST-endpoint för att joina kö, eller räcker `/j` + WebSocket?
-- **Autentisering i produktion**: `GatewayAuthFilter` stödjer valfri `GATEWAY_AUTH_ENABLED=true` med delad hemlighet. Ska gästlänkar (`/j/**`) alltid vara undantagna om auth slås på?
+- **Autentisering i produktion**: `GatewayAuthFilter` stödjer valfri `GATEWAY_AUTH_ENABLED=true` med delad hemlighet (`Authorization: Bearer <secret>` eller `?token=<secret>`). I nuvarande implementation släpps endast `OPTIONS`, `/actuator/**` och `GET /api/v1/scoreboard/**` förbi, medan `/j/**`, `/play/**`, `/ws/game/**`, `/api/v1/matches/**` och `/api/v1/players/**` blockeras. Ska gästlänkar (`/j/**`) undantas i framtiden om auth slås på?
 
 ## Notes
 - **Byggordning (förslag)**: 1) Gateway routing (`PONG-REQ-011`) → 2) Matchmaking & Invite (`PONG-REQ-001..003`) → 3) Gameplay (`PONG-REQ-004..007`) → 4) Scoreboard & Elo (`PONG-REQ-008..010`).
-- **Risk**: iOS Safari kräver explicit användarklick över HTTPS för `DeviceOrientationEvent.requestPermission()`; touch/knapp-input (`MOVE_LEFT`, `MOVE_RIGHT`, `SET_X`) måste alltid fungera som fallback.
+- **Risk**: iOS Safari kräver explicit användarklick över HTTPS för `DeviceOrientationEvent.requestPermission()`; touch-drag (`SET_X`) i `play.html` måste alltid fungera som fallback (och backend stödjer även `MOVE_LEFT`/`MOVE_RIGHT`/`STOP`).
 
 ## Traceability table
 

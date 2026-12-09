@@ -20,7 +20,7 @@ Multiplayer Vertical Gyro Pong låter två spelare spela en realtidsmatch i Pong
 #### Acceptance Criteria
 1.1. WHEN a player requests a new match room with a valid player identifier THE Pong System SHALL create a match room in status `WAITING` with a unique `matchId` and a default `winningScore` of 7.  
 1.2. WHERE a custom `winningScore` between 1 and 21 is provided THE Pong System SHALL configure the match room to end when a player reaches that score.  
-1.3. WHEN a client requests the list of matches THE Pong System SHALL return summaries of all active and waiting match rooms.
+1.3. WHEN a client requests the list of matches THE Pong System SHALL return summaries of all current match rooms held in memory (including waiting, active and finished rooms).
 
 ### Requirement 2 – Zero-Login Invite and Quick Play
 **User Story:** As a mobile player, I want to join a match through a single link without logging in, so that I can start playing immediately.  
@@ -55,8 +55,8 @@ Multiplayer Vertical Gyro Pong låter två spelare spela en realtidsmatch i Pong
 
 #### Acceptance Criteria
 5.1. WHILE a match is `ACTIVE` THE Pong System SHALL clamp both paddles horizontally inside the playable arena boundaries (`[0.12, 0.88]`).  
-5.2. WHEN a player sends a tilt input within the deadzone (`[-0.05, +0.05]`) THE Pong System SHALL set that player's paddle horizontal velocity to zero.  
-5.3. WHEN a player sends a tilt input outside the deadzone THE Pong System SHALL apply a clamped non-linear velocity curve to move the paddle smoothly.  
+5.2. WHEN a player sends a tilt input strictly within the deadzone `(-0.05, +0.05)` THE Pong System SHALL set that player's paddle horizontal velocity to zero.  
+5.3. WHEN a player sends a tilt input at or outside the deadzone boundary THE Pong System SHALL apply a clamped non-linear velocity curve to move the paddle smoothly.  
 5.4. WHEN the `TOP` player sends directional or direct-position input THE Pong System SHALL mirror the horizontal direction so that left and right match the player's own screen orientation.  
 5.5. WHEN a player sends button movement (`MOVE_LEFT`, `MOVE_RIGHT`, `STOP`) or direct position (`SET_X`) input THE Pong System SHALL update that player's paddle movement accordingly.
 
@@ -122,8 +122,9 @@ Multiplayer Vertical Gyro Pong låter två spelare spela en realtidsmatch i Pong
 **Priority:** Should · **Source:** `GatewayAuthFilter.java`, `application.yml`
 
 #### Acceptance Criteria
-12.1. WHERE access protection is disabled (default) THE Pong System SHALL allow unauthenticated access to invite links, gameplay and scoreboard APIs.  
-12.2. WHERE access protection is enabled IF an incoming protected request does not present the configured shared secret THEN THE Pong System SHALL reject the request as unauthorized.
+12.1. WHERE access protection is disabled (default) THE Pong System SHALL allow unauthenticated access to invite links, gameplay sessions, match management, player profiles and scoreboard queries.  
+12.2. WHERE access protection is enabled THE Pong System SHALL exempt health checks and public leaderboard reads from authentication.  
+12.3. WHERE access protection is enabled IF a request to invite links, gameplay sessions, match management, player profiles or scoreboard writes does not present the configured shared secret THEN THE Pong System SHALL reject the request as unauthorized.
 
 ---
 
