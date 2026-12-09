@@ -57,7 +57,7 @@ En designticket per kravticket (`PONG-T-01`..`PONG-T-11` i [`openspec/tickets.md
 - **Why:** Auktoritativ 60 Hz-fysik med väggstuds, 5% fartökning vid paddelträff (max `1.30`), poängräkning och exakt-en-gångs-rapportering vid `GAME_OVER`.
 - **Required tests:**
   - *Unit test:* Deterministiska tick-tester för väggstuds, paddelträff + spinn, mål vid `y < 0` / `y > 1`, och `GAME_OVER` vid `winningScore` med verifiering att `onMatchFinished` anropas exakt 1 gång.
-  - *Performance check:* Verifiera att ~60 `STATE_UPDATE`/s sänds under 5 s aktiv match.
+  - *Performance check:* Verifiera att ~62.5 `STATE_UPDATE`/s (`periodMs = 16 ms`, ~312 frames på 5 s) sänds under aktiv match med fysiksteg `dt = 1/60`.
 
 ### `DESIGN-08` — Keep-Alive `PING`/`PONG` & Disconnect Handling
 - **Links to:** `PONG-T-08` (`PONG-REQ-007`) · `KIRO-08` (`7.1–7.3`) · `PONG-NFR-003`
