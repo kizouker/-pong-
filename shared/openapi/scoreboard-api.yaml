@@ -1,0 +1,315 @@
+openapi: 3.0.3
+info:
+  title: Pong Scoreboard & Player Service API
+  version: 1.0.0
+  description: >
+    Contract-first REST API for player profiles, match result persistence,
+    and global leaderboard rankings in the Multiplayer Pong microservices architecture.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+  - url: http://localhost:8082
+    description: Scoreboard Service Direct
+
+tags:
+  - name: Scoreboard
+    description: Match results and leaderboard rankings
+  - name: Players
+    description: Player registration and profile queries
+
+paths:
+  /api/v1/scoreboard/rankings:
+    get:
+      tags:
+        - Scoreboard
+      summary: Get global player rankings
+      operationId: getRankings
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of ranked players to return
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Ranked leaderboard returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderboardResponse'
+
+  /api/v1/scoreboard/matches:
+    get:
+      tags:
+        - Scoreboard
+      summary: List recent completed matches
+      operationId: getRecentMatches
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Recent match results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchResultResponse'
+
+    post:
+      tags:
+        - Scoreboard
+      summary: Record a completed match result
+      operationId: recordMatchResult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatchResultRequest'
+      responses:
+        '201':
+          description: Match result persisted and rankings updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchResultResponse'
+        '400':
+          description: Invalid match result payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/players:
+    post:
+      tags:
+        - Players
+      summary: Register or upsert a player profile
+      operationId: registerPlayer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlayerRequest'
+      responses:
+        '201':
+          description: Player profile created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerProfile'
+        '400':
+          description: Invalid player payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/players/{playerId}:
+    get:
+      tags:
+        - Players
+      summary: Fetch a player profile by ID
+      operationId: getPlayerProfile
+      parameters:
+        - name: playerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Player profile found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerProfile'
+        '404':
+          description: Player not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    CreatePlayerRequest:
+      type: object
+      required:
+        - username
+      properties:
+        playerId:
+          type: string
+          description: Optional client-supplied player identifier
+        username:
+          type: string
+          minLength: 2
+          maxLength: 32
+        displayName:
+          type: string
+          maxLength: 64
+
+    PlayerProfile:
+      type: object
+      required:
+        - playerId
+        - username
+        - wins
+        - losses
+        - eloRating
+        - createdAt
+      properties:
+        playerId:
+          type: string
+        username:
+          type: string
+        displayName:
+          type: string
+        wins:
+          type: integer
+        losses:
+          type: integer
+        eloRating:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    PlayerRanking:
+      type: object
+      required:
+        - rank
+        - playerId
+        - username
+        - wins
+        - losses
+        - winRate
+        - eloRating
+      properties:
+        rank:
+          type: integer
+        playerId:
+          type: string
+        username:
+          type: string
+        displayName:
+          type: string
+        wins:
+          type: integer
+        losses:
+          type: integer
+        winRate:
+          type: number
+          format: double
+        eloRating:
+          type: integer
+
+    LeaderboardResponse:
+      type: object
+      required:
+        - generatedAt
+        - rankings
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        rankings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayerRanking'
+
+    MatchResultRequest:
+      type: object
+      required:
+        - matchId
+        - player1Id
+        - player2Id
+        - player1Score
+        - player2Score
+        - winnerId
+      properties:
+        matchId:
+          type: string
+        player1Id:
+          type: string
+        player2Id:
+          type: string
+        player1Score:
+          type: integer
+          minimum: 0
+        player2Score:
+          type: integer
+          minimum: 0
+        winnerId:
+          type: string
+        durationSeconds:
+          type: integer
+          minimum: 0
+        finishedAt:
+          type: string
+          format: date-time
+
+    MatchResultResponse:
+      type: object
+      required:
+        - id
+        - matchId
+        - player1Id
+        - player2Id
+        - player1Score
+        - player2Score
+        - winnerId
+        - finishedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        matchId:
+          type: string
+        player1Id:
+          type: string
+        player2Id:
+          type: string
+        player1Score:
+          type: integer
+        player2Score:
+          type: integer
+        winnerId:
+          type: string
+        durationSeconds:
+          type: integer
+        finishedAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      required:
+        - timestamp
+        - status
+        - error
+        - message
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string

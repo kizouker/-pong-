@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scoreboard-service
+  namespace: pong-microservices
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scoreboard-service
+  template:
+    metadata:
+      labels:
+        app: scoreboard-service
+    spec:
+      containers:
+        - name: scoreboard-service
+          image: pong/scoreboard-service:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8082
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: 8082
+            initialDelaySeconds: 10
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scoreboard-service
+  namespace: pong-microservices
+spec:
+  selector:
+    app: scoreboard-service
+  ports:
+    - port: 8082
+      targetPort: 8082

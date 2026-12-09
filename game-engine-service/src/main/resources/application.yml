@@ -1,0 +1,19 @@
+server:
+  port: ${GAME_ENGINE_PORT:8081}
+
+spring:
+  application:
+    name: game-engine-service
+
+scoreboard:
+  base-url: ${SCOREBOARD_SERVICE_URL:http://localhost:8082}
+
+game:
+  winning-score: ${GAME_WINNING_SCORE:7}
+  tick-rate-hz: ${GAME_TICK_RATE_HZ:60}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

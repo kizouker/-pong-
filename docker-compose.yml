@@ -1,0 +1,36 @@
+services:
+  scoreboard-service:
+    build:
+      context: .
+      dockerfile: scoreboard-service/Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      SCOREBOARD_PORT: 8082
+
+  game-engine-service:
+    build:
+      context: .
+      dockerfile: game-engine-service/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      GAME_ENGINE_PORT: 8081
+      SCOREBOARD_SERVICE_URL: http://scoreboard-service:8082
+    depends_on:
+      - scoreboard-service
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      GATEWAY_PORT: 8080
+      SCOREBOARD_SERVICE_URL: http://scoreboard-service:8082
+      GAME_ENGINE_HTTP_URL: http://game-engine-service:8081
+      GAME_ENGINE_WS_URL: ws://game-engine-service:8081
+    depends_on:
+      - scoreboard-service
+      - game-engine-service

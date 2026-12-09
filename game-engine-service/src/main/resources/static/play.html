@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gyro Pong — Instant Play</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b0f19;
+      color: #f8fafc;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+      touch-action: none;
+    }
+    header {
+      width: 100%;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.9);
+      border-bottom: 1px solid #1e293b;
+      font-size: 14px;
+    }
+    .score { font-weight: 700; font-size: 18px; letter-spacing: 1px; }
+    .status { color: #38bdf8; font-size: 12px; }
+    #arena {
+      width: min(94vw, 420px);
+      height: min(74dvh, 640px);
+      background: #020617;
+      border: 2px solid #334155;
+      border-radius: 14px;
+      display: block;
+    }
+    .controls {
+      width: 100%;
+      padding: 10px 16px 14px;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    button, a.btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button.secondary, a.btn.secondary {
+      background: #1e293b;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div style="font-weight:700;">Gyro Pong</div>
+      <div id="status" class="status">Ready (No login needed)</div>
+    </div>
+    <div id="score" class="score">0 : 0</div>
+  </header>
+
+  <canvas id="arena" width="400" height="600"></canvas>
+
+  <div class="controls">
+    <button id="startBtn">Play Now (Enable Gyro)</button>
+    <a id="appLink" class="btn secondary" href="#">Open Native App</a>
+    <button id="shareBtn" class="btn secondary">Copy Invite Link</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("arena");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+    const scoreEl = document.getElementById("score");
+    const startBtn = document.getElementById("startBtn");
+    const shareBtn = document.getElementById("shareBtn");
+    const appLink = document.getElementById("appLink");
+
+    // Zero-login ephemeral guest ID
+    let playerId = localStorage.getItem("pong_guest_id");
+    if (!playerId) {
+      playerId = "guest-" + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem("pong_guest_id", playerId);
+    }
+
+    // Extract matchId from /j/{matchId} or ?matchId=...
+    const pathParts = window.location.pathname.split("/").filter(Boolean);
+    const matchId = (pathParts[0] === "j" || pathParts[0] === "play") && pathParts[1]
+      ? pathParts[1]
+      : new URLSearchParams(window.location.search).get("matchId");
+
+    if (matchId) {
+      appLink.href = `pong://join/${matchId}`;
+    }
+
+    let ws = null;
+    let mySide = "BOTTOM";
+    let state = { ballX: 0.5, ballY: 0.5, bottomPaddleX: 0.5, topPaddleX: 0.5, bottomScore: 0, topScore: 0 };
+
+    function connect() {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const path = matchId ? `/ws/game/${matchId}` : "/ws/game";
+      ws = new WebSocket(`${proto}//${window.location.host}${path}?playerId=${encodeURIComponent(playerId)}`);
+
+      ws.onopen = () => statusEl.textContent = "Connected — waiting for opponent...";
+      ws.onclose = () => statusEl.textContent = "Disconnected";
+      ws.onmessage = (evt) => {
+        const msg = JSON.parse(evt.data);
+        if (msg.yourSide) mySide = msg.yourSide;
+        state = msg;
+        if (msg.type === "WAITING") statusEl.textContent = "Waiting for friend...";
+        else if (msg.type === "MATCH_START" || msg.type === "STATE_UPDATE") statusEl.textContent = `Playing (${mySide})`;
+        else if (msg.type === "GAME_OVER") statusEl.textContent = `Winner: ${msg.winnerId}`;
+        scoreEl.textContent = mySide === "BOTTOM"
+          ? `${msg.bottomScore} : ${msg.topScore}`
+          : `${msg.topScore} : ${msg.bottomScore}`;
+        draw();
+      };
+    }
+
+    function sendInput(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
+    }
+
+    function draw() {
+      const w = canvas.width, h = canvas.height;
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(0, 0, w, h);
+
+      // Center dashed line
+      ctx.strokeStyle = "#1e293b";
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Mirror coordinates if player is TOP so both players defend the bottom edge
+      const flip = mySide === "TOP";
+      const bx = (flip ? 1 - state.ballX : state.ballX) * w;
+      const by = (flip ? 1 - state.ballY : state.ballY) * h;
+      const myX = (flip ? 1 - state.topPaddleX : state.bottomPaddleX) * w;
+      const oppX = (flip ? 1 - state.bottomPaddleX : state.topPaddleX) * w;
+
+      const paddleW = w * 0.24;
+      const paddleH = 12;
+
+      // Opponent paddle (top)
+      ctx.fillStyle = "#f43f5e";
+      ctx.fillRect(oppX - paddleW / 2, h * 0.04 - paddleH / 2, paddleW, paddleH);
+
+      // My paddle (bottom)
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(myX - paddleW / 2, h * 0.96 - paddleH / 2, paddleW, paddleH);
+
+      // Ball
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(bx, by, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Gyroscope (tilt left/right)
+    async function enableGyroAndStart() {
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        try { await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+      }
+      window.addEventListener("deviceorientation", (e) => {
+        if (e.gamma == null) return;
+        const normalizedTilt = Math.max(-1, Math.min(1, e.gamma / 35.0));
+        sendInput({ type: "TILT", tilt: normalizedTilt });
+      });
+      startBtn.disabled = true;
+      startBtn.textContent = "Gyro Active";
+      connect();
+    }
+
+    // Touch-drag fallback
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.buttons === 0 && e.pointerType === "mouse") return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      sendInput({ type: "SET_X", paddleX: x });
+    });
+
+    startBtn.addEventListener("click", enableGyroAndStart);
+    shareBtn.addEventListener("click", async () => {
+      const url = window.location.href;
+      await navigator.clipboard?.writeText(url);
+      shareBtn.textContent = "Copied!";
+      setTimeout(() => shareBtn.textContent = "Copy Invite Link", 1500);
+    });
+
+    draw();
+  </script>
+</body>
+</html>
