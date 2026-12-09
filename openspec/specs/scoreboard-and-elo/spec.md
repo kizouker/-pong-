@@ -18,7 +18,7 @@ The system SHALL publish completed match results to Kafka topic `pong.match-comp
 
 #### Scenario: Duplicate match result delivery is idempotent
 - **WHEN** a match result with an already stored `matchId` is received via Kafka or `POST /api/v1/scoreboard/matches`
-- **THEN** the system returns the existing `MatchResultResponse` without double-counting wins, losses or Elo changes
+- **THEN** the system returns the existing `MatchResultResponse` (with HTTP `201` on `POST /api/v1/scoreboard/matches`) without double-counting wins, losses or Elo changes
 
 #### Scenario: Invalid winnerId rejected
 - **WHEN** a client posts a match result whose `winnerId` matches neither `player1Id` nor `player2Id`

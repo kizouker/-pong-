@@ -25,12 +25,12 @@ En ticket per krav eller tätt sammanhängande kravpar, dimensionerade för ett 
 
 ### `PONG-T-02` — Valfri delad-hemlighet-autentisering i Gateway
 - **REQ IDs:** `PONG-REQ-012`
-- **Description:** Implementera och verifiera `GatewayAuthFilter` med toggle (`GATEWAY_AUTH_ENABLED`, default `false`).
+- **Description:** Implementera och verifiera `GatewayAuthFilter` (`GATEWAY_AUTH_ENABLED`, default `false`) med `Authorization: Bearer <secret>` / `?token=<secret>`, undantag för `OPTIONS`, `/actuator/**` och `GET /api/v1/scoreboard/**`, blockering (`401`) av `/j/**`, `/play/**`, `/ws/game/**`, `/api/v1/matches/**` och `/api/v1/players/**` samt vidarebefordran av `X-Player-Id`/`?playerId=` som `X-Authenticated-Player-Id`.
 - **Acceptance:** Scenarier i `openspec/specs/gateway-and-exposure/spec.md` (`PONG-REQ-012`).
 
 ### `PONG-T-03` — Matchskapande, listning och status-API
 - **REQ IDs:** `PONG-REQ-001`, `PONG-REQ-003`
-- **Description:** Exponera `POST /api/v1/matches`, `GET /api/v1/matches` och `GET /api/v1/matches/{matchId}` enligt `shared/openapi/game-engine-api.yaml`.
+- **Description:** Exponera `POST /api/v1/matches` (skapar rum med `player1Id: null` tills WebSocket-anslutning), `GET /api/v1/matches` (returnerar alla rum i minnet inkl. `FINISHED`) och `GET /api/v1/matches/{matchId}` med REST `MatchSummary` (`leftScore`/`rightScore`) enligt `shared/openapi/game-engine-api.yaml`.
 - **Acceptance:** Scenarier i `openspec/specs/matchmaking-and-invite/spec.md` (`PONG-REQ-001`, `PONG-REQ-003`).
 
 ### `PONG-T-04` — Zero-login smart inbjudningslänk & mobil-PWA
@@ -45,7 +45,7 @@ En ticket per krav eller tätt sammanhängande kravpar, dimensionerade för ett 
 
 ### `PONG-T-06` — Gyro-, touch- och knappstyrning med speglad `TOP`-vy
 - **REQ IDs:** `PONG-REQ-005`
-- **Description:** Översätt `TILT`, `MOVE_LEFT`, `MOVE_RIGHT`, `STOP` och `SET_X` till paddelrörelse med deadzone, icke-linjär kurva (`PongPhysicsTuning`) och spegling för `TOP`.
+- **Description:** Översätt `TILT` och `SET_X` (från `play.html`) samt `MOVE_LEFT`, `MOVE_RIGHT`, `STOP` (backend-stöd i `GameRoom`) till paddelrörelse med strikt deadzone `(-0.05, +0.05)`, icke-linjär kurva (`PongPhysicsTuning`) och spegling för `TOP`.
 - **Acceptance:** Scenarier i `openspec/specs/realtime-gameplay/spec.md` (`PONG-REQ-005`).
 
 ### `PONG-T-07` — 60 Hz serverfysik, bollspinn, poäng och `GAME_OVER`
@@ -60,7 +60,7 @@ En ticket per krav eller tätt sammanhängande kravpar, dimensionerade för ett 
 
 ### `PONG-T-09` — Kafka `pong.match-completed` + REST-fallback & idempotent lagring
 - **REQ IDs:** `PONG-REQ-008`
-- **Description:** Publicera matchresultat till Kafka (key = `matchId`), falla tillbaka på REST vid fel och spara resultat + Elo-uppdatering (K=32) idempotent i Scoreboard.
+- **Description:** Publicera matchresultat till Kafka (key = `matchId`), falla tillbaka på REST (`POST /api/v1/scoreboard/matches`, returnerar HTTP `201` även vid idempotent replay) vid fel och spara resultat + Elo-uppdatering (K=32) idempotent i Scoreboard.
 - **Acceptance:** Scenarier i `openspec/specs/scoreboard-and-elo/spec.md` (`PONG-REQ-008`).
 
 ### `PONG-T-10` — Spelarprofiler (`POST /api/v1/players`, `GET /api/v1/players/{id}`)

@@ -25,12 +25,12 @@ The system SHALL assign the first connecting player to the `BOTTOM` side (`y = 0
 - **THEN** the system rejects the join attempt
 
 ### Requirement: PONG-REQ-005 Normalized gyro, touch and button paddle control
-The system SHALL translate player inputs (`TILT`, `MOVE_LEFT`, `MOVE_RIGHT`, `STOP`, `SET_X`) into horizontal paddle movement clamped within `[0.12, 0.88]`, mirroring horizontal direction for the `TOP` player so both players experience intuitive left/right control on their own phone. (Story: `PONG-US-003`)
+The system SHALL translate player inputs (`TILT`, `SET_X`, `MOVE_LEFT`, `MOVE_RIGHT`, `STOP`) into horizontal paddle movement clamped within `[0.12, 0.88]`, mirroring horizontal direction for the `TOP` player so both players experience intuitive left/right control on their own phone. The bundled mobile client (`play.html`) sends gyro (`TILT`) and touch-drag (`SET_X`) inputs, while backend `GameRoom` also accepts button inputs (`MOVE_LEFT`, `MOVE_RIGHT`, `STOP`) and `PING`. (Story: `PONG-US-003`)
 
-#### Scenario: Gyro tilt with deadzone and non-linear response
-- **WHEN** a player sends a `TILT` input with value within `[-0.05, +0.05]`
+#### Scenario: Gyro tilt with strict deadzone and non-linear response
+- **WHEN** a player sends a `TILT` input strictly inside the deadzone `(-0.05, +0.05)` (`Math.abs(tilt) < 0.05`)
 - **THEN** the system sets paddle velocity to `0.0` (deadzone)
-- **WHEN** a player sends a `TILT` input outside the deadzone (clamped to `[-1.0, +1.0]`)
+- **WHEN** a player sends a `TILT` input at or outside the deadzone boundary (`Math.abs(tilt) >= 0.05`, clamped to `[-1.0, +1.0]`)
 - **THEN** the system applies the non-linear tuning curve (`PongPhysicsTuning`) to compute horizontal velocity
 
 #### Scenario: Direct touch positioning
@@ -38,7 +38,7 @@ The system SHALL translate player inputs (`TILT`, `MOVE_LEFT`, `MOVE_RIGHT`, `ST
 - **THEN** the system mirrors the coordinate to `0.8`, clamps it within arena bounds and updates the `TOP` paddle position
 
 ### Requirement: PONG-REQ-006 Server-authoritative 60 Hz physics, scoring and game over
-The system SHALL step ball and paddle physics at 60 Hz, bounce the ball off left/right walls (`x = 0.0` / `1.0`) and paddles (with spin based on hit offset and 5% speed increase up to max speed), award points when the ball passes `y < 0.0` or `y > 1.0`, broadcast `STATE_UPDATE`/`GOAL`, and end the match with `GAME_OVER` when a player reaches `winningScore`. (Story: `PONG-US-003`)
+The system SHALL step ball and paddle physics at 60 Hz, bounce the ball off left/right walls (`x = 0.0` / `1.0`) and paddles (with spin based on hit offset and 5% speed increase up to max speed), award points when the ball passes `y < 0.0` or `y > 1.0`, broadcast `STATE_UPDATE`/`GOAL` (using `bottomScore`/`topScore` in WebSocket `GameStateMessage`, exposed as `leftScore`/`rightScore` in REST `MatchSummary`), and end the match with `GAME_OVER` when a player reaches `winningScore`. (Story: `PONG-US-003`)
 
 #### Scenario: Ball hits paddle and gains spin
 - **WHEN** the ball collides with a paddle off-center (`hitOffset` in `[-1.0, +1.0]`)
