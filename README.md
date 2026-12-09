@@ -7,8 +7,9 @@ A Java 25, contract-first microservices backend for real-time portrait mobile Po
 | Service | Framework | Port | Responsibility |
 | --- | --- | --- | --- |
 | `api-gateway` | **Spring Cloud Gateway** | `8080` | Single entry point: HTTP routing, CORS, auth filter (`GatewayAuthFilter`), and full-duplex WebSocket proxy |
-| `game-engine-service` | **Spring Boot + WebSockets** | `8081` | Matchmaking, 60 Hz normalized (`0..1`) vertical gyro physics, smart invite PWA (`/j/{matchId}`), async result reporting |
-| `scoreboard-service` | **Quarkus + Panache** | `8082` | Contract-first JAX-RS OpenAPI REST, JPA persistence, Elo ratings, and leaderboards |
+| `game-engine-service` | **Spring Boot + WebSockets + Kafka** | `8081` | Matchmaking, 60 Hz normalized (`0..1`) vertical gyro physics, smart invite PWA (`/j/{matchId}`), publishes `pong.match-completed` to Kafka (with REST fallback) |
+| `scoreboard-service` | **Quarkus + Panache + Kafka** | `8082` | Contract-first JAX-RS OpenAPI REST, consumes `pong.match-completed` from Kafka, JPA persistence, Elo ratings, and leaderboards |
+| `kafka` | **Apache Kafka 3.9 (KRaft)** | `9092` | Event backbone decoupling match completion from leaderboard persistence |
 
 ### Why Hybrid (Spring Cloud Gateway + Spring Boot + Quarkus) vs. JHipster?
 - **Spring Cloud Gateway** gives reactive Netty routing and native WebSocket upgrade proxying.

@@ -1,7 +1,7 @@
 package com.pong.engine.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.pong.engine.client.ScoreboardClient;
+import com.pong.engine.client.MatchEventProducer;
 import com.pong.engine.game.GameRoom;
 import com.pong.engine.model.CreateMatchRequest;
 import com.pong.engine.model.MatchSummary;
@@ -31,17 +31,17 @@ public class MatchmakingService {
     private final int defaultWinningScore;
     private final int tickRateHz;
     private final ObjectMapper objectMapper;
-    private final ScoreboardClient scoreboardClient;
+    private final MatchEventProducer matchEventProducer;
 
     public MatchmakingService(
             @Value("${game.winning-score:7}") int defaultWinningScore,
             @Value("${game.tick-rate-hz:60}") int tickRateHz,
             ObjectMapper objectMapper,
-            ScoreboardClient scoreboardClient) {
+            MatchEventProducer matchEventProducer) {
         this.defaultWinningScore = defaultWinningScore;
         this.tickRateHz = tickRateHz;
         this.objectMapper = objectMapper;
-        this.scoreboardClient = scoreboardClient;
+        this.matchEventProducer = matchEventProducer;
     }
 
     public MatchSummary createMatch(CreateMatchRequest request) {
@@ -141,7 +141,7 @@ public class MatchmakingService {
                 winningScore,
                 tickRateHz,
                 objectMapper,
-                payload -> scoreboardClient.reportMatchResultAsync(payload)
+                matchEventProducer::publishMatchCompleted
         );
         rooms.put(matchId, room);
         return room;
