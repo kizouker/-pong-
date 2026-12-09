@@ -22,6 +22,8 @@ spec:
           env:
             - name: SCOREBOARD_SERVICE_URL
               value: http://scoreboard-service:8082
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "kafka:9092"
           readinessProbe:
             httpGet:
               path: /actuator/health
