@@ -9,12 +9,12 @@
 
 ## 1. Introduction & Goals
 
-**Vad systemet är:** Multiplayer Vertical Gyro Pong är ett realtidsspel för två spelare på mobil (eller webbläsare) där spelarna styr sin paddel genom att luta telefonen (gyroskop) eller via touch/knappar, utan inloggning eller app-installation.  
+**Vad systemet är:** Multiplayer Vertical Gyro Pong är ett realtidsspel för två spelare på mobil (eller webbläsare) där mobil-PWA:n (`play.html`) låter spelarna styra sin paddel med gyroskop (`TILT`) eller touch-drag (`SET_X`) utan inloggning eller app-installation (backend-protokollet stödjer även knappkommandon `MOVE_LEFT`/`MOVE_RIGHT`/`STOP`).  
 **Vem som använder det:** Spelare som bjuder in en vän via en länk (`/j/{matchId}` eller `/j`) samt utvecklare/intervjuare som vill se en polyglot Java 25-mikrotjänstarkitektur i praktiken.  
 **Varför det finns:** För att förena en omedelbar mobil spelupplevelse med produktionslik arkitektur: en enda ingångspunkt (*API Gateway*), auktoritativ 60 Hz realtidssimulering (*WebSockets*), händelsedriven frikoppling (*Event-Driven Architecture* via Kafka) och kontrakt-först-API:er (*Contract-First OpenAPI*).
 
 ### Kvalitetsmål (från NFR & Vision)
-1. **Zero-login & direkt spelbarhet (`PONG-NFR-005`):** Ingen inloggning; en tryckning på mobilen med touch/knapp-fallback om gyroskop nekas.
+1. **Zero-login & direkt spelbarhet (`PONG-NFR-005`):** Ingen inloggning; en tryckning på mobilen med touch-drag-fallback (`SET_X` i `play.html`; backend stödjer även `MOVE_LEFT`/`MOVE_RIGHT`/`STOP`) om gyroskop nekas.
 2. **Stabil realtidsfysik (`PONG-NFR-002`, `PONG-NFR-003`):** 60 Hz auktoritativ serverloop, långlivade WebSocket-sessioner (`3600 s` timeout).
 3. **Tillförlitlig resultatlagring (`PONG-NFR-001`, `PONG-NFR-006`):** Idempotent hantering per `matchId` och automatisk REST-fallback om Kafka är nere.
 4. **Underhållbarhet & portabilitet (`PONG-NFR-004`, `PONG-NFR-008`, `PONG-NFR-009`):** Isolerad fysikmodul (`PongPhysicsTuning`), OpenAPI 3.0.3-kontrakt och körbar både i Docker Compose och Kubernetes.

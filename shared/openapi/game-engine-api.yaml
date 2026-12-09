@@ -39,7 +39,7 @@ paths:
     get:
       tags:
         - Matches
-      summary: List active and waiting matches
+      summary: List all match rooms in memory (waiting, active, and finished)
       operationId: listMatches
       responses:
         '200':
