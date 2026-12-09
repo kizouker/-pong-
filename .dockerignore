@@ -1,0 +1,13 @@
+.git
+**/target/
+.idea/
+.vscode/
+.DS_Store
+*.log
+docs/
+openspec/
+.kiro/
+k8s/
+assets/
+vision.md
+Microservices.puml

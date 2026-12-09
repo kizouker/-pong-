@@ -8,7 +8,7 @@
 
 ## 1. Arkitekturell översikt (Kubernetes-topologi)
 
-Alla komponenter körs isolerat i namespace `pong-microservices`. Endast **API Gateway** exponeras utåt via Kubernetes Ingress / LoadBalancer och **Tailscale Funnel** (`https://<nod>.ts.net`), vilket ger automatisk TLS (`https://` och `wss://`) ut till spelarnas mobiler utan publik portöppning i brandväggen.
+Alla komponenter körs isolerat i namespace `pong-microservices`. Endast **API Gateway** exponeras utåt via Kubernetes Ingress (kompatibel med både **Traefik** som är standard i k3s och **NGINX Ingress**) eller Tailscale Kubernetes Operator (`tailscale.com/expose: "true"`) samt **Tailscale Funnel** (`https://<nod>.ts.net`), vilket ger automatisk TLS (`https://` och `wss://`) ut till spelarnas mobiler utan publik portöppning i brandväggen.
 
 ```mermaid
 flowchart TB
@@ -19,7 +19,7 @@ flowchart TB
 
     subgraph Edge["Exponering (TLS / WSS)"]
         TS["Tailscale Funnel / Tailscale K8s Operator"]
-        ING["Kubernetes Ingress (NGINX WebSocket Upgrade)"]
+        ING["Kubernetes Ingress (Traefik / NGINX WebSocket Upgrade)"]
     end
 
     subgraph K8S["Kubernetes Namespace: pong-microservices"]
@@ -49,11 +49,11 @@ flowchart TB
 | Resurs | Manifest | Exponerad port | Probes |
 | --- | --- | --- | --- |
 | `Namespace` | `k8s/namespace.yaml` | — | — |
-| `Ingress` (`pong-gateway-ingress`) | `k8s/api-gateway-deployment.yaml` | `HTTP / -> api-gateway:80` (NGINX WebSocket upgrade, timeout `3600s`) | — |
-| `api-gateway` | `k8s/api-gateway-deployment.yaml` | `Service :80 -> :8080` (`LoadBalancer` + Tailscale annotations) | `readiness` & `liveness`: `/actuator/health` (`:8080`) |
+| `Ingress` (`pong-gateway-ingress`) | `k8s/api-gateway-deployment.yaml` | `HTTP / -> api-gateway:80` (Traefik / NGINX WebSocket upgrade, NGINX timeout `3600s`) | — |
+| `api-gateway` | `k8s/api-gateway-deployment.yaml` | `ClusterIP :80 -> :8080` (+ valfri Tailscale-exponering) | `readiness` & `liveness`: `/actuator/health` (`:8080`) |
 | `game-engine-service` | `k8s/game-engine-deployment.yaml` | `ClusterIP :8081` | `readiness` & `liveness`: `/actuator/health` (`:8081`) |
 | `scoreboard-service` | `k8s/scoreboard-deployment.yaml` | `ClusterIP :8082` | `readiness`: `/q/health/ready`, `liveness`: `/q/health/live` (`:8082`) |
-| `kafka` | `k8s/kafka-deployment.yaml` | `ClusterIP :9092` (KRaft, utan Zookeeper) | — |
+| `kafka` | `k8s/kafka-deployment.yaml` | `ClusterIP :9092` (KRaft, utan Zookeeper) | `readiness` & `liveness`: `tcpSocket :9092` |
 
 ---
 
@@ -62,7 +62,7 @@ flowchart TB
 1. **Zero-Login Inbjudan (`/j/{matchId}`):**  
    Ingress → `api-gateway` → `game-engine-service` returnerar `play.html` (mobil-PWA med `DeviceOrientationEvent` gyro och automatiskt gäst-ID i `localStorage`).
 2. **Real-Time Gameplay (`WSS /ws/game/{matchId}`):**  
-   NGINX Ingress håller WebSocket-anslutningen öppen (`proxy-read-timeout: 3600`, `proxy-send-timeout: 3600`). `api-gateway` uppgraderar HTTP → WebSocket och proxar full-duplex till `game-engine-service:8081`, där `GameRoom` kör en 60 Hz fysikloop i normaliserade koordinater (`0.0..1.0`).
+   Traefik (standard i k3s, stödjer WebSocket-uppgradering direkt) respektive NGINX Ingress (`proxy-read-timeout: 3600`, `proxy-send-timeout: 3600`) håller WebSocket-anslutningen öppen. `api-gateway` uppgraderar HTTP → WebSocket och proxar full-duplex till `game-engine-service:8081`, där `GameRoom` kör sin fysikloop (`periodMs = 16 ms`, ~62.5 Hz väggklocka med fysiksteg `dt = 1/60`) i normaliserade koordinater (`0.0..1.0`).
 3. **Event-Driven Resultat (`pong.match-completed`):**  
    När matchen slutar publicerar `MatchEventProducer` ett JSON-event till `kafka:9092` med `matchId` som partition key. `scoreboard-service` (`MatchCompletedConsumer`) konsumerar eventet och uppdaterar vinster/förluster + Elo-rating idempotent.
 
@@ -82,8 +82,14 @@ flowchart TB
 ## 5. Drift & Verifiering i Kubernetes
 
 ```bash
-# Bygg Docker-images lokalt (för kind/minikube/Docker Desktop K8s)
+# Bygg Docker-images lokalt (taggas som pong/*:1.0.0)
 docker compose build
+
+# Importera lokala images till k3s (om du kör k3s)
+docker save pong/api-gateway:1.0.0 pong/game-engine-service:1.0.0 pong/scoreboard-service:1.0.0 | sudo k3s ctr images import -
+
+# Eller ladda lokala images till kind (om du kör kind)
+kind load docker-image pong/api-gateway:1.0.0 pong/game-engine-service:1.0.0 pong/scoreboard-service:1.0.0
 
 # Driftsätt i Kubernetes
 kubectl apply -f k8s/namespace.yaml

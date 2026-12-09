@@ -26,6 +26,13 @@ spec:
               value: http://game-engine-service:8081
             - name: GAME_ENGINE_WS_URL
               value: ws://game-engine-service:8081
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
           readinessProbe:
             httpGet:
               path: /actuator/health
@@ -49,7 +56,7 @@ metadata:
     tailscale.com/expose: "true"
     tailscale.com/hostname: "pong-demo"
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   selector:
     app: api-gateway
   ports:
@@ -64,7 +71,6 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/websocket-services: "api-gateway"
 spec:
   rules:
     - http:
