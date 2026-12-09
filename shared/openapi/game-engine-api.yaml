@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: Pong Game Engine Match API
+  version: 1.0.0
+  description: >
+    REST API for creating and inspecting Pong matches before upgrading to
+    WebSocket gameplay at /ws/game/{matchId}.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+  - url: http://localhost:8081
+    description: Game Engine Direct
+
+tags:
+  - name: Matches
+    description: Match creation and live status
+
+paths:
+  /api/v1/matches:
+    post:
+      tags:
+        - Matches
+      summary: Create a new Pong match room
+      operationId: createMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMatchRequest'
+      responses:
+        '201':
+          description: Match room created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchSummary'
+    get:
+      tags:
+        - Matches
+      summary: List active and waiting matches
+      operationId: listMatches
+      responses:
+        '200':
+          description: List of matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchSummary'
+
+  /api/v1/matches/{matchId}:
+    get:
+      tags:
+        - Matches
+      summary: Get match status and current score
+      operationId: getMatch
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Match details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchSummary'
+        '404':
+          description: Match not found
+
+components:
+  schemas:
+    CreateMatchRequest:
+      type: object
+      required:
+        - playerId
+      properties:
+        playerId:
+          type: string
+        winningScore:
+          type: integer
+          minimum: 1
+          maximum: 21
+          default: 7
+
+    MatchSummary:
+      type: object
+      required:
+        - matchId
+        - status
+        - leftScore
+        - rightScore
+        - winningScore
+        - websocketPath
+      properties:
+        matchId:
+          type: string
+        status:
+          type: string
+          enum:
+            - WAITING
+            - ACTIVE
+            - FINISHED
+        player1Id:
+          type: string
+        player2Id:
+          type: string
+        leftScore:
+          type: integer
+        rightScore:
+          type: integer
+        winningScore:
+          type: integer
+        winnerId:
+          type: string
+        websocketPath:
+          type: string

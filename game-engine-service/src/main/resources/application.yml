@@ -1,0 +1,29 @@
+server:
+  port: ${GAME_ENGINE_PORT:8081}
+
+spring:
+  application:
+    name: game-engine-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+pong:
+  kafka:
+    enabled: ${PONG_KAFKA_ENABLED:true}
+    topic: ${PONG_MATCH_COMPLETED_TOPIC:pong.match-completed}
+
+scoreboard:
+  base-url: ${SCOREBOARD_SERVICE_URL:http://localhost:8082}
+
+game:
+  winning-score: ${GAME_WINNING_SCORE:7}
+  tick-rate-hz: ${GAME_TICK_RATE_HZ:60}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

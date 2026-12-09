@@ -1,0 +1,66 @@
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  scoreboard-service:
+    build:
+      context: .
+      dockerfile: scoreboard-service/Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      SCOREBOARD_PORT: 8082
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  game-engine-service:
+    build:
+      context: .
+      dockerfile: game-engine-service/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      GAME_ENGINE_PORT: 8081
+      SCOREBOARD_SERVICE_URL: http://scoreboard-service:8082
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PONG_KAFKA_ENABLED: "true"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      scoreboard-service:
+        condition: service_started
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      GATEWAY_PORT: 8080
+      SCOREBOARD_SERVICE_URL: http://scoreboard-service:8082
+      GAME_ENGINE_HTTP_URL: http://game-engine-service:8081
+      GAME_ENGINE_WS_URL: ws://game-engine-service:8081
+    depends_on:
+      - scoreboard-service
+      - game-engine-service

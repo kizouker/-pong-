@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-engine-service
+  namespace: pong-microservices
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: game-engine-service
+  template:
+    metadata:
+      labels:
+        app: game-engine-service
+    spec:
+      containers:
+        - name: game-engine-service
+          image: pong/game-engine-service:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+          env:
+            - name: SCOREBOARD_SERVICE_URL
+              value: http://scoreboard-service:8082
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            initialDelaySeconds: 15
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: game-engine-service
+  namespace: pong-microservices
+spec:
+  selector:
+    app: game-engine-service
+  ports:
+    - port: 8081
+      targetPort: 8081

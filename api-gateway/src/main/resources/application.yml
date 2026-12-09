@@ -1,0 +1,52 @@
+server:
+  port: ${GATEWAY_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: false
+      httpclient:
+        websocket:
+          max-frame-payload-length: 65536
+      routes:
+        # Scoreboard & Player Profile HTTP Routes
+        - id: scoreboard-service-http
+          uri: ${SCOREBOARD_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/scoreboard/**,/api/v1/players/**
+
+        # Game Engine Match Management & Smart Invite HTTP Routes
+        - id: game-engine-http
+          uri: ${GAME_ENGINE_HTTP_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/matches/**,/j/**,/play/**
+
+        # Game Engine Full-Duplex WebSocket Route
+        - id: game-engine-ws
+          uri: ${GAME_ENGINE_WS_URL:ws://localhost:8081}
+          predicates:
+            - Path=/ws/game/**
+
+gateway:
+  auth:
+    enabled: ${GATEWAY_AUTH_ENABLED:false}
+    shared-secret: ${GATEWAY_AUTH_SECRET:pong-dev-secret}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
