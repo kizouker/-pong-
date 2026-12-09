@@ -21,6 +21,7 @@ services:
       retries: 5
 
   scoreboard-service:
+    image: pong/scoreboard-service:1.0.0
     build:
       context: .
       dockerfile: scoreboard-service/Dockerfile
@@ -34,6 +35,7 @@ services:
         condition: service_healthy
 
   game-engine-service:
+    image: pong/game-engine-service:1.0.0
     build:
       context: .
       dockerfile: game-engine-service/Dockerfile
@@ -51,6 +53,7 @@ services:
         condition: service_started
 
   api-gateway:
+    image: pong/api-gateway:1.0.0
     build:
       context: ./api-gateway
       dockerfile: Dockerfile

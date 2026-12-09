@@ -49,9 +49,10 @@ flowchart TB
 | Resurs | Manifest | Exponerad port | Probes |
 | --- | --- | --- | --- |
 | `Namespace` | `k8s/namespace.yaml` | — | — |
-| `api-gateway` | `k8s/api-gateway-deployment.yaml` | `Service :80 -> :8080` (`LoadBalancer` + Tailscale annotations) | `/actuator/health` |
-| `game-engine-service` | `k8s/game-engine-deployment.yaml` | `ClusterIP :8081` | `/actuator/health` |
-| `scoreboard-service` | `k8s/scoreboard-deployment.yaml` | `ClusterIP :8082` | `/q/health/ready`, `/q/health/live` |
+| `Ingress` (`pong-gateway-ingress`) | `k8s/api-gateway-deployment.yaml` | `HTTP / -> api-gateway:80` (NGINX WebSocket upgrade, timeout `3600s`) | — |
+| `api-gateway` | `k8s/api-gateway-deployment.yaml` | `Service :80 -> :8080` (`LoadBalancer` + Tailscale annotations) | `readiness` & `liveness`: `/actuator/health` (`:8080`) |
+| `game-engine-service` | `k8s/game-engine-deployment.yaml` | `ClusterIP :8081` | `readiness` & `liveness`: `/actuator/health` (`:8081`) |
+| `scoreboard-service` | `k8s/scoreboard-deployment.yaml` | `ClusterIP :8082` | `readiness`: `/q/health/ready`, `liveness`: `/q/health/live` (`:8082`) |
 | `kafka` | `k8s/kafka-deployment.yaml` | `ClusterIP :9092` (KRaft, utan Zookeeper) | — |
 
 ---
